@@ -1,0 +1,61 @@
+name: Build Tech Tools APK
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version name, for example 1.1'
+        required: true
+        default: '1.0'
+
+permissions:
+  contents: write
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Make sure the Android platform is present
+        run: |
+          yes | "${ANDROID_HOME}/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" > /dev/null || true
+
+      - name: Build the APK
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEYSTORE_PATH: ${{ github.workspace }}/keystore.jks
+          VERSION_NAME: ${{ github.ref_type == 'tag' && github.ref_name || inputs.version }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "Missing secret ANDROID_KEYSTORE_BASE64. Add the signing keystore as a repository secret (see README)." >&2
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > keystore.jks
+          ./build.sh
+
+      - name: Attach the APK to a release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: build/TechTools-*.apk
+          name: Tech Tools ${{ github.ref_name }}
+          body: |
+            Tech Tools for Android, built from ${{ github.sha }}.
+            Download the APK below and install it on the phone.
+
+      - name: Keep the APK as a build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TechTools-apk
+          path: build/TechTools-*.apk
