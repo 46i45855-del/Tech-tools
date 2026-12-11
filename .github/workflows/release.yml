@@ -44,6 +44,9 @@ jobs:
           echo "$KEYSTORE_BASE64" | base64 -d > keystore.jks
           ./build.sh
 
+      - name: Drop the unsigned copy
+        run: rm -f build/*-unsigned.apk
+
       - name: Attach the APK to a release
         if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
